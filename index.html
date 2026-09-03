@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Chibi Walk + Idle</title>
+<style>
+  :root {
+    --frame-size: 256px;    /* native size of one sprite frame */
+    --display-size: 160px;  /* size the character is shown at on the page */
+    --cols: 5;
+    --sheet-w: calc(var(--frame-size) * var(--cols)); /* 1280px */
+    --sheet-h: calc(var(--frame-size) * 5);            /* 1280px */
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: #e9eef5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: system-ui, sans-serif;
+  }
+
+  .stage {
+    position: relative;
+    width: 100%;
+    max-width: 900px;
+    height: var(--display-size);
+    overflow: hidden;
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 4px 18px rgba(0,0,0,.12);
+  }
+
+  .chibi {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: var(--display-size);
+    height: var(--display-size);
+    background-repeat: no-repeat;
+    background-size: calc(var(--sheet-w) * (var(--display-size) / var(--frame-size)))
+                      calc(var(--sheet-h) * (var(--display-size) / var(--frame-size)));
+    image-rendering: -webkit-optimize-contrast;
+    image-rendering: pixelated;
+    will-change: transform, background-position, background-image;
+  }
+</style>
+</head>
+<body>
+
+  <div class="stage" id="stage">
+    <div class="chibi" id="chibi"></div>
+  </div>
+
+<script>
+(function () {
+  const stage = document.getElementById('stage');
+  const chibi = document.getElementById('chibi');
+
+  // --- sprite sheets ---
+  // Both sheets share the same 5-column, 256px-cell grid, so background-size
+  // math is identical for either one -- only the image URL, frame count and
+  // frame speed differ.
+  const SHEETS = {
+    walk: {
+      url: 'assets/walk.png',
+      cols: 5,
+      totalFrames: 22,   // last row of that sheet only has 2 real frames
+      frameMs: 90
+    },
+    idle: {
+      url: 'assets/idle.png',
+      cols: 5,
+      totalFrames: 25,   // fully used 5x5 grid
+      frameMs: 140       // idle plays a bit slower/calmer than the walk cycle
+    }
+  };
+
+  // --- movement ---
+  const SPEED = 60; // px per second while walking
+
+  // --- random idle scheduling (different every single time) ---
+  const WALK_MIN_MS = 2500;   // shortest stretch of walking before an idle can trigger
+  const WALK_MAX_MS = 7000;   // longest stretch of walking before an idle triggers
+  const IDLE_MIN_MS = 1200;   // shortest idle pause
+  const IDLE_MAX_MS = 4000;   // longest idle pause
+
+  function randRange(min, max) {
+    return min + Math.random() * (max - min);
+  }
+
+  let state = 'walking';           // 'walking' | 'idling'
+  let stateFrame = 0;
+  let frameTimer = 0;
+  let stateTimer = randRange(WALK_MIN_MS, WALK_MAX_MS);
+
+  let x = 0;
+  let direction = 1;               // 1 = facing/moving right, -1 = facing/moving left
+  let lastTime = null;
+
+  function applySheet(name) {
+    chibi.style.backgroundImage = 'url(' + SHEETS[name].url + ')';
+  }
+  applySheet('walk');
+
+  function getDisplaySize() {
+    return chibi.getBoundingClientRect().width;
+  }
+
+  function drawFrame(sheetName, frame) {
+    const sheet = SHEETS[sheetName];
+    const displaySize = getDisplaySize();
+    const row = Math.floor(frame / sheet.cols);
+    const col = frame % sheet.cols;
+    chibi.style.backgroundPosition =
+      (-col * displaySize) + 'px ' + (-row * displaySize) + 'px';
+  }
+
+  function enterWalking() {
+    state = 'walking';
+    stateFrame = 0;
+    frameTimer = 0;
+    stateTimer = randRange(WALK_MIN_MS, WALK_MAX_MS);
+    applySheet('walk');
+  }
+
+  function enterIdling() {
+    state = 'idling';
+    stateFrame = 0;
+    frameTimer = 0;
+    stateTimer = randRange(IDLE_MIN_MS, IDLE_MAX_MS);
+    applySheet('idle');
+  }
+
+  function step(timestamp) {
+    if (lastTime === null) lastTime = timestamp;
+    const dt = timestamp - lastTime;
+    lastTime = timestamp;
+
+    const sheetName = state === 'walking' ? 'walk' : 'idle';
+    const sheet = SHEETS[sheetName];
+
+    // advance the current animation's frame
+    frameTimer += dt;
+    if (frameTimer >= sheet.frameMs) {
+      frameTimer = 0;
+      stateFrame = (stateFrame + 1) % sheet.totalFrames;
+      drawFrame(sheetName, stateFrame);
+    }
+
+    if (state === 'walking') {
+      const displaySize = getDisplaySize();
+      const maxX = stage.clientWidth - displaySize;
+
+      x += direction * SPEED * (dt / 1000);
+
+      if (x <= 0) {
+        x = 0;
+        direction = 1;
+      } else if (x >= maxX) {
+        x = maxX;
+        direction = -1;
+      }
+    }
+    // while idling, x and direction stay exactly as they were when idle started,
+    // so the character idles facing the way it was already walking.
+
+    const flip = direction === -1 ? 'scaleX(-1)' : 'scaleX(1)';
+    chibi.style.transform = 'translateX(' + x + 'px) ' + flip;
+
+    // countdown toward the next state switch
+    stateTimer -= dt;
+    if (stateTimer <= 0) {
+      if (state === 'walking') {
+        enterIdling();
+      } else {
+        enterWalking();
+      }
+    }
+
+    requestAnimationFrame(step);
+  }
+
+  requestAnimationFrame(step);
+})();
+</script>
+
+</body>
+</html>
