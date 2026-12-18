@@ -1,4 +1,4 @@
-# Chibi Walk + Idle Animation
+# Chibi Walk + Idle Animation (Free For Use)
 
 No install, no build step — this is plain HTML/CSS/JS with local image files.
 
